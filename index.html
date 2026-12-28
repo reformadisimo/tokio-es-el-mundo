@@ -21,7 +21,7 @@ button:focus-visible{outline:3px solid #ff8a70;outline-offset:3px}button:disable
 <h1>Tokio es el mundo</h1>
 <p id="cap" aria-live="polite"></p>
 <div id="box"><canvas id="gl" aria-hidden="true"></canvas><canvas id="cv" role="img" aria-label="Bola del mundo cubierta solo por los 23 distritos de Tokio, que se puede girar y acercar hasta ver edificios"></canvas><canvas id="gt" aria-hidden="true"></canvas><canvas id="cf" aria-hidden="true"></canvas><div id="donde"></div><div id="carga"></div></div>
-<div class="bt"><button id="again">Ver otra vez</button><button id="skip">Saltar al final</button><button id="menos" disabled>− Alejar</button><button id="mas" disabled>+ Acercar</button></div>
+<div class="bt"><button id="again">Ver otra vez</button><button id="skip">Saltar al final</button><button id="menos" disabled>− Alejar</button><button id="mas" disabled>+ Acercar</button><button id="noche" disabled aria-pressed="false">Noche</button></div>
 <div class="bt" id="ir"></div>
 <p id="nota"><b>Todo Tokio es real.</b> La ciudad entera envuelve la bola alrededor del Palacio Imperial: el centro queda casi sin deformar y los distritos del borde, estirados en la cara de atrás. El suelo es la foto aérea y los edificios son los del modelo abierto PLATEAU. Al acercarte aparecen cochecitos por las avenidas, trenes por las vías y los nombres de las estaciones: las calles, las vías y las estaciones son reales; los coches y los trenes son de juguete.<br>Calles, vías y estaciones: mapa vectorial del Instituto Geográfico de Japón (GSI).<br>Edificios y foto aérea: Project PLATEAU, Ministerio de Territorio de Japón (MLIT), CC BY 4.0.</p>
 </main>
@@ -68,14 +68,25 @@ const OWN='IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII
 const gtc=document.getElementById('gt'),carga=document.getElementById('carga');let g2=null,UT={},IDX=null,pend=0,ult=0;const WD=[],CELLS=[],VEG=1.7,ZON=4,MAXC=34,MAXX=14;
 function base(c){const e=[c[2],0,-c[0]],m=Math.hypot(e[0],e[2]);e[0]/=m;e[2]/=m;return [e,[c[1]*e[2]-c[2]*e[1],c[2]*e[0]-c[0]*e[2],c[0]*e[1]-c[1]*e[0]]]}
 function initTex(){try{g2=gtc.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:false})}catch(e){g2=null}if(!g2)return;
- const vs=`attribute vec2 aXY;attribute float aH;attribute vec2 aUV;attribute vec2 aST;uniform vec3 uC,uE,uN;uniform vec4 uRot;uniform vec2 uXY0;uniform float uQ,uScale,uOff,uHk;varying vec2 vUV;varying vec2 vST;varying float vZ;
+ const vs=`attribute vec2 aXY;attribute float aH;attribute vec2 aUV;attribute vec2 aST;uniform vec3 uC,uE,uN;uniform vec4 uRot;uniform vec2 uXY0;uniform float uQ,uScale,uOff,uHk;varying vec2 vUV;varying vec2 vST;varying float vZ;varying vec3 vP;varying float vWall;
  void main(){vec2 xy=aXY*uQ+uXY0;float rho=length(xy);vec3 v=uC*cos(rho)+(uE*xy.x+uN*xy.y)*(sin(rho)/max(rho,1e-9));v*=1.+aH*uHk;
-  float x=v.x*uRot.x+v.z*uRot.y,z1=-v.x*uRot.y+v.z*uRot.x,y=v.y*uRot.z-z1*uRot.w,z=v.y*uRot.w+z1*uRot.z;vUV=aUV;vST=vec2(aST.x*(.74+.26*max(0.,z)),aST.y);vZ=z;gl_Position=vec4(x*uScale,y*uScale-uOff,-z*.5,1.);}`;
- const fs=`precision mediump float;uniform sampler2D uT;varying vec2 vUV;varying vec2 vST;varying float vZ;
- void main(){if(vZ<0.)discard;vec3 c=vST.y>.002?texture2D(uT,vUV).rgb*1.1:vec3(.80,.81,.84);gl_FragColor=vec4(c*vST.x,1.);}`;
+  float x=v.x*uRot.x+v.z*uRot.y,z1=-v.x*uRot.y+v.z*uRot.x,y=v.y*uRot.z-z1*uRot.w,z=v.y*uRot.w+z1*uRot.z;vUV=aUV;vST=vec2(aST.x*(.74+.26*max(0.,z)),aST.y);vZ=z;vP=vec3(xy*7030.,aH*.1);vWall=abs(aST.y-.5)<.1?1.:(aST.y>.002?step(aST.x,.84):0.);gl_Position=vec4(x*uScale,y*uScale-uOff,-z*.5,1.);}`;
+ const fs=`#ifdef GL_FRAGMENT_PRECISION_HIGH
+ precision highp float;
+ #else
+ precision mediump float;
+ #endif
+ uniform sampler2D uT;uniform float uNoche,uVida;varying vec2 vUV;varying vec2 vST;varying float vZ;varying vec3 vP;varying float vWall;
+ float hh(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
+ void main(){if(vZ<0.)discard;vec3 c=(vST.y>.002&&abs(vST.y-.5)>.1)?texture2D(uT,vUV).rgb*1.1:vec3(.80,.81,.84);vec3 dia=c*vST.x;
+  if(uNoche<=0.){gl_FragColor=vec4(dia,1.);return;}
+  vec3 no=dia*vec3(.2,.25,.42);
+  if(uVida>.5)no=dia;
+  else if(vWall>.5){vec3 q=vec3(floor(vP.x/3.2),floor(vP.y/3.2),floor(vP.z/3.6));float r=hh(q),fy=fract(vP.z/3.6);if(r>.5&&fy>.22&&fy<.8)no+=mix(vec3(1.,.8,.48),vec3(.72,.86,1.),step(.9,r))*(.4+.55*hh(q+7.));}
+  gl_FragColor=vec4(mix(dia,no,uNoche),1.);}`;
  const sh=(ty,src)=>{const o=g2.createShader(ty);g2.shaderSource(o,src);g2.compileShader(o);if(!g2.getShaderParameter(o,g2.COMPILE_STATUS))throw new Error(g2.getShaderInfoLog(o));return o};
  try{const pg=g2.createProgram();g2.attachShader(pg,sh(g2.VERTEX_SHADER,vs));g2.attachShader(pg,sh(g2.FRAGMENT_SHADER,fs));g2.linkProgram(pg);g2.useProgram(pg);
-  for(const n of['uC','uE','uN','uRot','uXY0','uQ','uScale','uOff','uHk','uT'])UT[n]=g2.getUniformLocation(pg,n);
+  for(const n of['uC','uE','uN','uRot','uXY0','uQ','uScale','uOff','uHk','uT','uNoche','uVida'])UT[n]=g2.getUniformLocation(pg,n);
   UT.a=['aXY','aH','aUV','aST'].map(n=>g2.getAttribLocation(pg,n));UT.a.forEach(a=>g2.enableVertexAttribArray(a));g2.clearColor(0,0,0,0)}catch(e){g2=null;return}
  fetch('t/idx.json').then(r=>r.json()).then(m=>{
   for(const w of m.wards){const [e,n]=base(w.c),c=w.c;
@@ -124,7 +135,7 @@ function prismas(ab,m){const dv=new DataView(ab),nb=m.nb;let o=0,tot=0;for(let k
  const out=new ArrayBuffer(tot*12),I=new Int16Array(out),U=new Uint16Array(out),B=new Uint8Array(out),ini=new Uint32Array(nb+1),X=[],Y=[];let p=0;
  const put=(i,h,s)=>{I[p*6]=X[i];I[p*6+1]=Y[i];U[p*6+2]=h;B[p*12+10]=s;p++};o=0;
  for(let k=0;k<nb;k++){ini[k]=p;const n=dv.getUint8(o),s=dv.getUint8(o+1),h=dv.getUint16(o+2,true);for(let i=0;i<n;i++){X[i]=dv.getInt16(o+4+4*i,true);Y[i]=dv.getInt16(o+6+4*i,true);if(i){X[i]+=X[0];Y[i]+=Y[0]}}
-  for(let i=0;i<n;i++){const j=(i+1)%n,dx=X[j]-X[i],dy=Y[j]-Y[i],l=Math.hypot(dx,dy)||1,sh=Math.max(80,Math.min(255,(.62+.14*dy/l+.06*dx/l)*s))|0;put(i,0,sh);put(j,0,sh);put(j,h,sh);put(i,0,sh);put(j,h,sh);put(i,h,sh)}
+  for(let i=0;i<n;i++){const j=(i+1)%n,dx=X[j]-X[i],dy=Y[j]-Y[i],l=Math.hypot(dx,dy)||1,sh=Math.max(80,Math.min(255,(.62+.14*dy/l+.06*dx/l)*s))|0;const p0=p;put(i,0,sh);put(j,0,sh);put(j,h,sh);put(i,0,sh);put(j,h,sh);put(i,h,sh);for(let q=p0;q<p;q++)B[q*12+11]=128}
   const rs=Math.min(255,.93*s)|0;orejas(X,Y,n,(a,b,c)=>{put(a,h,rs);put(b,h,rs);put(c,h,rs)});o+=4+4*n}
  ini[nb]=p;return {out,n:p,ini}}
 async function cargaL0(w){const p=await lee('t/o'+w.k+'.bin'),h=p.h,pr=prismas(await dato(p,h.s.d),h.s),gd=await dato(p,h.g.d);let k=0;
@@ -155,7 +166,7 @@ function dib(o,w){if(w!==wAct){wAct=w;g2.uniform3fv(UT.uC,w.c);g2.uniform3fv(UT.
  g2.uniform2f(UT.uXY0,o.x0,o.y0);g2.uniform1f(UT.uQ,o.q);if(o.tx)g2.bindTexture(g2.TEXTURE_2D,o.tx)}
 let TP=0,TG=0,ND=0;function pintaTex(){const t0_=performance.now();pinta2();TP=performance.now()-t0_}
 function pinta2(){ND=0;if(!g2)return;g2.viewport(0,0,gtc.width,gtc.height);g2.clear(g2.COLOR_BUFFER_BIT|g2.DEPTH_BUFFER_BIT);if(!IDX||rise<=0)return;wAct=null;
- g2.uniform4f(UT.uRot,cy_,sy,cp,sp);g2.uniform1f(UT.uScale,R/(W/2));g2.uniform1f(UT.uOff,off/(W/2));g2.uniform1f(UT.uHk,VEG*rise/(10000*RK));g2.uniform1i(UT.uT,0);g2.activeTexture(g2.TEXTURE0);
+ g2.uniform4f(UT.uRot,cy_,sy,cp,sp);g2.uniform1f(UT.uScale,R/(W/2));g2.uniform1f(UT.uOff,off/(W/2));g2.uniform1f(UT.uHk,VEG*rise/(10000*RK));g2.uniform1i(UT.uT,0);g2.uniform1f(UT.uNoche,nV*nV*(3-2*nV));g2.uniform1f(UT.uVida,0);g2.activeTexture(g2.TEXTURE0);
  const ws=[],cs=[];for(const w of WD){if(!w.l0)continue;pr(w.cen,T);let vis=T[2]>.05;if(!vis)for(const v of w.zona){pr(v,T);if(T[2]>.05){vis=true;break}}if(vis)ws.push(w)}
  for(const c of CELLS){if(!c.base)continue;pr(c.v,T);if(T[2]<-.05)continue;const X=SX(T[0]),Y=SY(T[1]);if(X<-W*.6||X>W*1.6||Y<-W*.6||Y>W*1.9)continue;cs.push(c)}
  g2.disable(g2.DEPTH_TEST);for(const w of ws){dib(w.l0.g,w);g2.drawArrays(g2.TRIANGLES,0,w.l0.g.n)}for(const c of cs){dib(c.base.g,c.w);g2.drawArrays(g2.TRIANGLES,0,c.base.g.n)}
@@ -191,7 +202,8 @@ function caja(x,y,hx,hy,l,a,h,col){if(vN>=700*30)return;const X=[],Y=[],lx=hx*l/
  const u=Math.round((col+.5)/16*65535),H=Math.round(h*7030*10),put=(i,hh,s)=>{const p=vN++;VI[p*6]=Math.max(-32767,Math.min(32767,(X[i]-vX0)/VQ));VI[p*6+1]=Math.max(-32767,Math.min(32767,(Y[i]-vY0)/VQ));VU[p*6+2]=hh;VU[p*6+3]=u;VU[p*6+4]=32768;VB8[p*12+10]=s;VB8[p*12+11]=255};
  for(let i=0;i<4;i++){const j=(i+1)%4,dx=X[j]-X[i],dy=Y[j]-Y[i],m=Math.hypot(dx,dy)||1,s=Math.max(110,Math.min(235,(.72+.16*dy/m+.07*dx/m)*255))|0;put(i,0,s);put(j,0,s);put(j,H,s);put(i,0,s);put(j,H,s);put(i,H,s)}
  put(0,H,255);put(1,H,255);put(2,H,255);put(0,H,255);put(2,H,255);put(3,H,255)}
-function vida(dt){VIVO=false;vN=0;if(!VIAS||!done||zf<ZC||rise<1)return;VIVO=true;const [lx,ly]=miraXY(),R=Math.min(.11,.95/zf),k=Math.floor(lx/.02)+','+Math.floor(ly/.02)+','+Math.round(R*100);vX0=lx;vY0=ly;
+let nT=0,nV=0;
+function vida(dt){const an=nV!==nT;if(an)nV=Math.max(0,Math.min(1,nV+(nT>nV?1:-1)*dt*1.1));VIVO=an;vN=0;if(!VIAS||!done||zf<ZC||rise<1)return;VIVO=true;const [lx,ly]=miraXY(),R=Math.min(.11,.95/zf),k=Math.floor(lx/.02)+','+Math.floor(ly/.02)+','+Math.round(R*100);vX0=lx;vY0=ly;
  if(k!==cercaK){cercaK=k;cercaC=[];cercaR=[];const n=Math.ceil(R/.02),n2=Math.ceil(R*1.7/.02),bx=Math.floor(lx/.02),by=Math.floor(ly/.02);
   for(let i=-n2;i<=n2;i++)for(let j=-n2;j<=n2;j++){const g=VIAS.grid.get('r'+(bx+i)+','+(by+j));if(g)for(const w of g)cercaR.push(w);if(Math.abs(i)<=n&&Math.abs(j)<=n){const q=VIAS.grid.get('c'+(bx+i)+','+(by+j));if(q)for(const w of q)cercaC.push(w)}}}
  CARS=CARS.filter(c=>{posV(c.w,c.s);return Math.hypot(PV.x-lx,PV.y-ly)<R*1.25});TRENES=TRENES.filter(t=>{posV(t.w,t.s);return Math.hypot(PV.x-lx,PV.y-ly)<R*2.1});
@@ -201,10 +213,10 @@ function vida(dt){VIVO=false;vN=0;if(!VIAS||!done||zf<ZC||rise<1)return;VIVO=tru
  for(const t of TRENES){avanza(t,t.v*dt,true);posV(t.w,t.s);const hx=PV.hx*t.d,hy=PV.hy*t.d,x=PV.x-hy*5*MR,y=PV.y+hx*5*MR,tr=t.tr,u=tr[tr.length-1];if(!u||Math.hypot(x-u[0],y-u[1])>3*MR){tr.push([x,y]);if(tr.length>140)tr.shift()}
   let acc=0,sig=0,px=x,py=y;for(let i=tr.length-1;i>=0&&sig<7;i--){const q=tr[i],d=Math.hypot(q[0]-px,q[1]-py);acc+=d;if(acc>=sig*40*MR&&d>0){caja(q[0],q[1],(px-q[0])/d,(py-q[1])/d,36*MR,8.5*MR,9.5*MR,t.col);sig++}px=q[0];py=q[1]}}
  if(vN){g2.bindBuffer(g2.ARRAY_BUFFER,vVB);g2.bufferData(g2.ARRAY_BUFFER,new Uint8Array(VBUF,0,vN*12),g2.DYNAMIC_DRAW)}}
-function pintaVida(){if(!vN)return;dib({vb:vVB,x0:vX0,y0:vY0,q:VQ,tx:vTX},WD[0]);g2.drawArrays(g2.TRIANGLES,0,vN)}
-function rotulos(){if(!IDX||!IDX.est||!done||zf<5.5)return;const [lx,ly]=miraXY(),R=1.05/zf,L=[];for(const e of IDX.est){const d=Math.hypot(e[0]-lx,e[1]-ly);if(d<R)L.push([d,e])}L.sort((a,b)=>a[0]-b[0]);const hechos=[];cx.textAlign='center';cx.textBaseline='middle';
- for(const [d,e] of L){if(hechos.length>=9)break;pr(WD[0].P4(e[0],e[1]),T);if(T[2]<.05)continue;const X=SX(T[0]),Y=SY(T[1])-16;if(X<40||X>W-40||Y<46||Y>W-20)continue;if(hechos.some(h=>Math.abs(h[0]-X)<96&&Math.abs(h[1]-Y)<36))continue;hechos.push([X,Y]);
-  cx.font='600 13px system-ui,sans-serif';const tw=Math.max(cx.measureText(e[2]).width,e[3].length*11)+16;cx.fillStyle='rgba(11,19,48,.78)';cx.beginPath();cx.roundRect?cx.roundRect(X-tw/2,Y-17,tw,33,8):cx.rect(X-tw/2,Y-17,tw,33);cx.fill();
+function pintaVida(){if(!vN)return;g2.uniform1f(UT.uVida,1);dib({vb:vVB,x0:vX0,y0:vY0,q:VQ,tx:vTX},WD[0]);g2.drawArrays(g2.TRIANGLES,0,vN)}
+function rotulos(){if(!IDX||!IDX.est||!done||zf<5.5)return;const [lx,ly]=miraXY(),R=1.05/zf,L=[];for(const e of IDX.sit){const d=Math.hypot(e[0]-lx,e[1]-ly);if(d<R*1.3)L.push([d*.4,e,1])}for(const e of IDX.est){const d=Math.hypot(e[0]-lx,e[1]-ly);if(d<R)L.push([d,e,0])}L.sort((a,b)=>a[0]-b[0]);const hechos=[];cx.textAlign='center';cx.textBaseline='middle';
+ for(const [d,e,si] of L){if(hechos.length>=10)break;pr(WD[0].P4(e[0],e[1]),T);if(T[2]<.05)continue;const X=SX(T[0]),Y=SY(T[1])-16;if(X<40||X>W-40||Y<46||Y>W-20)continue;if(hechos.some(h=>Math.abs(h[0]-X)<96&&Math.abs(h[1]-Y)<36))continue;hechos.push([X,Y]);
+  cx.font='600 13px system-ui,sans-serif';const tw=Math.max(cx.measureText(e[2]).width,e[3].length*11)+16;cx.fillStyle=si?'rgba(120,30,20,.86)':'rgba(11,19,48,.78)';cx.beginPath();cx.roundRect?cx.roundRect(X-tw/2,Y-17,tw,33,8):cx.rect(X-tw/2,Y-17,tw,33);cx.fill();
   cx.fillStyle='#fff';cx.fillText(e[2],X,Y-6);cx.font='11px system-ui,sans-serif';cx.fillStyle='#c9d4f0';cx.fillText(e[3],X,Y+8);cx.fillStyle='#ff8a70';cx.beginPath();cx.arc(X,Y+22,3,0,7);cx.fill()}}
 
 const LEN=17;let t0=performance.now(),done=false,raf=0,lastT=0,fly=null,auto=true,capI=-1;
@@ -257,7 +269,8 @@ document.getElementById('mas').onclick=()=>zoom(1.7);document.getElementById('me
 document.getElementById('ir').onclick=e=>{const b=e.target.closest('button');if(!b||!done||!IDX)return;auto=false;const t=IDX.dest[+b.dataset.i],q=ll(WD[t.w].P4(t.x,t.y));let dl=q[0]-cLon;dl=Math.atan2(Math.sin(dl),Math.cos(dl));fly={u:0,d:2.8,l0:cLon,dl,a0:cLat,a1:q[1]-.015,z0:zf,z1:t.z,dip:1,v:WD[t.w].P4(t.x,t.y)};ult=0;pide()};
 function start(skip){done=!!skip;fly=null;auto=true;capI=-1;ptrs.clear();t0=performance.now();
  if(skip){const q=ll(P[iCh].s);cLon=q[0];cLat=q[1]-.06;fade=1;zf=5.2;rise=1}
- for(const b of document.querySelectorAll('#ir button,#mas,#menos'))b.disabled=!skip;pide()}
+ for(const b of document.querySelectorAll('#ir button,#mas,#menos,#noche'))b.disabled=!skip;pide()}
+document.getElementById('noche').onclick=e=>{nT=nT?0:1;e.currentTarget.textContent=nT?'Día':'Noche';e.currentTarget.setAttribute('aria-pressed',nT?'true':'false');pide()};
 document.getElementById('again').onclick=()=>start(false);document.getElementById('skip').onclick=()=>start(true);
 initGL();initTex();size();start(matchMedia('(prefers-reduced-motion:reduce)').matches);
 }</script></body></html>
